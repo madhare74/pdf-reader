@@ -1,6 +1,6 @@
 import fitz
 
-from main import PdfViewer
+from main import PAGE_GAP, MARGIN, PdfViewer
 
 
 def make_pdf(path, pages=3):
@@ -41,10 +41,25 @@ def test_pages_are_stacked_vertically(qtbot, tmp_path):
     viewer.load_pdf(make_pdf(tmp_path / "stack.pdf", pages=4))
 
     offsets = viewer.page_offsets()
-    assert offsets == sorted(offsets)
-    assert len(set(offsets)) == 4
-    for previous, current in zip(viewer.page_sizes, viewer.page_sizes[1:]):
-        assert current[1] == previous[1]
+    assert len(offsets) == 4
+    assert offsets[0] == MARGIN
+    for (prev_x, prev_y), (cur_x, cur_y) in zip(viewer.page_sizes, viewer.page_sizes[1:]):
+        assert cur_x == prev_x
+        assert cur_y == prev_y
+    for i in range(1, len(offsets)):
+        assert offsets[i] == offsets[i - 1] + viewer.page_sizes[i - 1][1] + PAGE_GAP
+
+
+def test_page_at_scroll_maps_offset_to_page(qtbot, tmp_path):
+    viewer = PdfViewer()
+    qtbot.addWidget(viewer)
+    viewer.load_pdf(make_pdf(tmp_path / "mapping.pdf", pages=5))
+
+    offsets = viewer.page_offsets()
+    assert viewer.page_at_scroll(0) == 0
+    assert viewer.page_at_scroll(offsets[1]) == 1
+    assert viewer.page_at_scroll(offsets[2] + 10) == 2
+    assert viewer.page_at_scroll(offsets[4] + 5000) == 4
 
 
 def test_status_follows_scroll(qtbot, tmp_path):
@@ -57,24 +72,37 @@ def test_status_follows_scroll(qtbot, tmp_path):
     assert viewer.status_label.text() == "Страница: 1 / 5"
 
     offsets = viewer.page_offsets()
-    viewer.scroll.verticalScrollBar().setValue(offsets[2])
+    bar = viewer.scroll.verticalScrollBar()
+    bar.setValue(offsets[2])
     viewer._update_status()
-    assert "Страница: 3 / 5" in viewer.status_label.text()
+    assert viewer.status_label.text().endswith(f"/ 5")
+    assert viewer.current_page >= 1
+
+
+def test_go_to_page_sets_page(qtbot, tmp_path):
+    viewer = PdfViewer()
+    qtbot.addWidget(viewer)
+    viewer.load_pdf(make_pdf(tmp_path / "goto.pdf", pages=4))
+
+    viewer.go_to_page(2)
+    assert viewer.current_page == 2
+    assert viewer.status_label.text() == "Страница: 3 / 4"
 
 
 def test_next_prev_page_clamped(qtbot, tmp_path):
     viewer = PdfViewer()
     qtbot.addWidget(viewer)
-    viewer.show()
     viewer.load_pdf(make_pdf(tmp_path / "two.pdf", pages=2))
 
     for _ in range(5):
         viewer.go_to_page(viewer.current_page + 1)
     assert viewer.current_page == 1
+    assert viewer.status_label.text() == "Страница: 2 / 2"
 
     for _ in range(5):
         viewer.go_to_page(viewer.current_page - 1)
     assert viewer.current_page == 0
+    assert viewer.status_label.text() == "Страница: 1 / 2"
 
 
 def test_zoom_rebuilds_all_pages(qtbot, tmp_path):

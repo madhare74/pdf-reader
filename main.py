@@ -174,26 +174,37 @@ class PdfViewer(QMainWindow):
             return
         index = max(0, min(index, len(self.page_labels) - 1))
         self.current_page = index
+        self.scroll.verticalScrollBar().blockSignals(True)
         if align_top:
             offsets = self.page_offsets()
             self.scroll.verticalScrollBar().setValue(max(0, offsets[index] - MARGIN))
-        self._update_status()
+        self.scroll.verticalScrollBar().blockSignals(False)
+        self._refresh_status_text()
 
-    def _update_status(self) -> None:
+    def _refresh_status_text(self) -> None:
         if not self.page_labels:
             self.status_label.setText("Страница: —")
             return
-        scroll_y = self.scroll.verticalScrollBar().value() + MARGIN + 40
+        self.status_label.setText(
+            f"Страница: {self.current_page + 1} / {len(self.page_labels)}"
+        )
+
+    def page_at_scroll(self, scroll_y: int) -> int:
         index = 0
         for i, offset in enumerate(self.page_offsets()):
             if offset <= scroll_y:
                 index = i
             else:
                 break
-        self.current_page = index
-        self.status_label.setText(
-            f"Страница: {index + 1} / {len(self.page_labels)}"
-        )
+        return index
+
+    def _update_status(self) -> None:
+        if not self.page_labels:
+            self.status_label.setText("Страница: —")
+            return
+        scroll_y = self.scroll.verticalScrollBar().value() + MARGIN + 40
+        self.current_page = self.page_at_scroll(scroll_y)
+        self._refresh_status_text()
 
     def wheelEvent(self, event) -> None:  # noqa: N802
         if event.modifiers() & Qt.ControlModifier:
