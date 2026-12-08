@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "winstarter"
+version = "0.1.0"
+description = "Windows desktop app starter (Python + PySide6)"
+requires-python = ">=3.10"
+dependencies = ["PySide6>=6.6"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-qt", "pyinstaller"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
