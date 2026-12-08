@@ -49,9 +49,8 @@ def test_pages_are_stacked_vertically(qtbot, tmp_path):
 
 def test_status_follows_scroll(qtbot, tmp_path):
     viewer = PdfViewer()
-    qtbot.show()
-    viewer.show()
     qtbot.addWidget(viewer)
+    viewer.show()
     viewer.load_pdf(make_pdf(tmp_path / "scroll.pdf", pages=5))
 
     viewer.go_to_page(0)
@@ -66,6 +65,7 @@ def test_status_follows_scroll(qtbot, tmp_path):
 def test_next_prev_page_clamped(qtbot, tmp_path):
     viewer = PdfViewer()
     qtbot.addWidget(viewer)
+    viewer.show()
     viewer.load_pdf(make_pdf(tmp_path / "two.pdf", pages=2))
 
     for _ in range(5):

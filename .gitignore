@@ -6,4 +6,4 @@ build/
 *.spec
 .pytest_cache/
 .venv/
-venv/
+venv/.venv312/
