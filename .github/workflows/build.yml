@@ -45,7 +45,39 @@ jobs:
       - name: Build exe
         run: pyinstaller --noconfirm --onedir --windowed --name PdfReader main.py
 
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\pdf-reader.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - uses: actions/upload-artifact@v4
         with:
-          name: PdfReader
-          path: dist/PdfReader/
+          name: PDF-Reader-Setup
+          path: dist/PDF-Reader-Setup.exe
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: PDF-Reader-Setup
+          path: dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" dist/PDF-Reader-Setup.exe \
+            --title "PDF-Reader $TAG" \
+            --notes "Установщик PDF-Reader: устанавливает приложение, ярлыки и регистрирует ассоциацию .pdf." \
+            --latest
