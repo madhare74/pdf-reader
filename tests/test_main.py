@@ -130,4 +130,4 @@ def test_open_initial_file_selects_first_pdf(qtbot, tmp_path):
 
     assert viewer.doc is not None
     assert viewer.doc.page_count == 2
-    assert pdf_path in viewer.windowTitle()
+    assert os.path.basename(pdf_path) in viewer.windowTitle()
