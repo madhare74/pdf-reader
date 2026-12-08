@@ -1,3 +1,4 @@
+import os
 import sys
 
 import fitz
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
 PAGE_GAP = 12
 MARGIN = 12
 BASE_DPI = 1.5
+PRERENDER_WINDOW = 2
 
 
 class PdfViewer(QMainWindow):
@@ -29,6 +31,7 @@ class PdfViewer(QMainWindow):
         self.zoom = 1.0
         self.page_labels: list[QLabel] = []
         self.page_sizes: list[tuple[int, int]] = []
+        self.rendered: set[int] = set()
         self.current_page = 0
 
         self.canvas = QWidget()
@@ -45,7 +48,7 @@ class PdfViewer(QMainWindow):
         self.scroll.setWidget(self.canvas)
         self.scroll.setWidgetResizable(True)
         self.scroll.setAlignment(Qt.AlignHCenter)
-        self.scroll.verticalScrollBar().valueChanged.connect(self._update_status)
+        self.scroll.verticalScrollBar().valueChanged.connect(self._on_scroll)
         self.setCentralWidget(self.scroll)
 
         self.status_label = QLabel("Страница: —")
@@ -104,7 +107,7 @@ class PdfViewer(QMainWindow):
             return
         self.doc = doc
         self.current_page = 0
-        self.setWindowTitle(f"{path.rsplit('/', 1)[-1].rsplit(chr(92), 1)[-1]} — PDF-Reader")
+        self.setWindowTitle(f"{os.path.basename(path)} — PDF-Reader")
         self.build_pages()
 
     def _clear_pages(self) -> None:
@@ -113,6 +116,7 @@ class PdfViewer(QMainWindow):
             label.deleteLater()
         self.page_labels = []
         self.page_sizes = []
+        self.rendered = set()
 
     def build_pages(self) -> None:
         if not self.doc:
@@ -137,21 +141,42 @@ class PdfViewer(QMainWindow):
             self.canvas_layout.addWidget(label, 0, Qt.AlignHCenter)
             self.page_labels.append(label)
 
-        self.render_all()
-        self._update_status()
+        self.render_visible()
+
+    def render_page(self, index: int) -> QPixmap | None:
+        if not self.doc or index >= len(self.page_labels):
+            return None
+        page = self.doc.load_page(index)
+        pix = page.get_pixmap(
+            matrix=fitz.Matrix(BASE_DPI * self.zoom, BASE_DPI * self.zoom),
+            alpha=False,
+        )
+        image = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888)
+        return QPixmap.fromImage(image.copy())
+
+    def render_visible(self) -> None:
+        if not self.doc or not self.page_labels:
+            return
+        first = max(0, self.current_page - PRERENDER_WINDOW)
+        last = min(len(self.page_labels) - 1, self.current_page + PRERENDER_WINDOW)
+        for index in range(first, last + 1):
+            if index in self.rendered:
+                continue
+            pixmap = self.render_page(index)
+            if pixmap is not None:
+                self.page_labels[index].setPixmap(pixmap)
+                self.rendered.add(index)
 
     def render_all(self) -> None:
         if not self.doc:
             return
-        for index, label in enumerate(self.page_labels):
-            page = self.doc.load_page(index)
-            width, height = self.page_sizes[index]
-            pix = page.get_pixmap(
-                matrix=fitz.Matrix(BASE_DPI * self.zoom, BASE_DPI * self.zoom),
-                alpha=False,
-            )
-            image = QImage(pix.samples, pix.width, pix.height, pix.stride, QImage.Format_RGB888)
-            label.setPixmap(QPixmap.fromImage(image.copy()))
+        for index in range(len(self.page_labels)):
+            if index in self.rendered:
+                continue
+            pixmap = self.render_page(index)
+            if pixmap is not None:
+                self.page_labels[index].setPixmap(pixmap)
+                self.rendered.add(index)
 
     def set_zoom(self, value: float) -> None:
         self.zoom = min(max(value, 0.2), 6.0)
@@ -174,12 +199,14 @@ class PdfViewer(QMainWindow):
             return
         index = max(0, min(index, len(self.page_labels) - 1))
         self.current_page = index
-        self.scroll.verticalScrollBar().blockSignals(True)
+        bar = self.scroll.verticalScrollBar()
+        bar.blockSignals(True)
         if align_top:
             offsets = self.page_offsets()
-            self.scroll.verticalScrollBar().setValue(max(0, offsets[index] - MARGIN))
-        self.scroll.verticalScrollBar().blockSignals(False)
+            bar.setValue(max(0, offsets[index] - MARGIN))
+        bar.blockSignals(False)
         self._refresh_status_text()
+        self.render_visible()
 
     def _refresh_status_text(self) -> None:
         if not self.page_labels:
@@ -197,6 +224,10 @@ class PdfViewer(QMainWindow):
             else:
                 break
         return index
+
+    def _on_scroll(self) -> None:
+        self._update_status()
+        self.render_visible()
 
     def _update_status(self) -> None:
         if not self.page_labels:
@@ -217,10 +248,22 @@ class PdfViewer(QMainWindow):
             super().wheelEvent(event)
 
 
+def open_initial_file(window: PdfViewer, argv: list[str]) -> None:
+    candidates = [
+        arg
+        for arg in argv[1:]
+        if not arg.startswith("-") and os.path.isfile(arg) and arg.lower().endswith(".pdf")
+    ]
+    if candidates:
+        window.load_pdf(os.path.abspath(candidates[0]))
+        window.showMaximized()
+
+
 def main() -> int:
     app = QApplication(sys.argv)
-    window = PdfViewer()
-    window.show()
+    viewer = PdfViewer()
+    open_initial_file(viewer, sys.argv)
+    viewer.show()
     return app.exec()
 
 

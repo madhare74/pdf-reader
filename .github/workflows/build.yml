@@ -43,9 +43,9 @@ jobs:
           pip install PySide6 PyMuPDF pyinstaller
 
       - name: Build exe
-        run: pyinstaller --noconfirm --onefile --windowed --name PdfReader main.py
+        run: pyinstaller --noconfirm --onedir --windowed --name PdfReader main.py
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PdfReader-exe
-          path: dist/PdfReader.exe
+          name: PdfReader
+          path: dist/PdfReader/
