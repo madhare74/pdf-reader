@@ -72,11 +72,8 @@ def test_status_follows_scroll(qtbot, tmp_path):
     assert viewer.status_label.text() == "Страница: 1 / 5"
 
     offsets = viewer.page_offsets()
-    bar = viewer.scroll.verticalScrollBar()
-    bar.setValue(offsets[2])
-    viewer._update_status()
-    assert viewer.status_label.text().endswith(f"/ 5")
-    assert viewer.current_page >= 1
+    assert viewer.page_at_scroll(offsets[2] + MARGIN + 40) == 2
+    assert viewer.page_at_scroll(offsets[-1] + MARGIN + 40) == 4
 
 
 def test_go_to_page_sets_page(qtbot, tmp_path):
